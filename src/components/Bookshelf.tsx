@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { BookOpen, Plus, Trash2, Sun, Moon, BookMarked } from 'lucide-react';
+import { BookOpen, Plus, Trash2, Sun, Moon, BookMarked, X } from 'lucide-react';
 import { BookMeta, ThemeMode } from '../types';
 
 interface BookshelfProps {
@@ -13,6 +13,7 @@ interface BookshelfProps {
   onDeleteBook: (id: string) => void;
   onCycleTheme: () => void;
   onTriggerInstall: () => void;
+  onDismissInstall: () => void;
 }
 
 function formatFileSize(bytes: number): string {
@@ -33,6 +34,7 @@ export const Bookshelf: React.FC<BookshelfProps> = ({
   onDeleteBook,
   onCycleTheme,
   onTriggerInstall,
+  onDismissInstall,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -125,6 +127,15 @@ export const Bookshelf: React.FC<BookshelfProps> = ({
               onClick={onTriggerInstall}
             >
               安装应用
+            </button>
+            <button
+              type="button"
+              className="btn-icon"
+              style={{ width: 32, height: 32, flexShrink: 0 }}
+              onClick={onDismissInstall}
+              aria-label="关闭安装提示"
+            >
+              <X size={16} />
             </button>
           </div>
         )}

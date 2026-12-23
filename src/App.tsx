@@ -27,6 +27,16 @@ const THEME_META_COLOR: Record<ThemeMode, string> = {
 };
 
 const THEME_ORDER: ThemeMode[] = ['light', 'sepia', 'dark'];
+const INSTALL_DISMISSED_KEY = 'pdf-reader-pwa:install-dismissed:v1';
+
+function isRunningStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true
+  );
+}
 
 export const App: React.FC = () => {
   const [books, setBooks] = useState<BookMeta[]>([]);
@@ -36,6 +46,14 @@ export const App: React.FC = () => {
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installDismissed, setInstallDismissed] = useState<boolean>(() => {
+    if (isRunningStandalone()) return true;
+    try {
+      return localStorage.getItem(INSTALL_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Sync theme attribute and mobile status bar color
   useEffect(() => {
@@ -47,14 +65,30 @@ export const App: React.FC = () => {
     saveSettings(settings);
   }, [settings]);
 
-  // Listen for Android Chrome PWA install prompt
+  // Listen for Android Chrome PWA install prompt (ignore when already in standalone app)
   useEffect(() => {
-    const handler = (e: Event) => {
+    if (isRunningStandalone()) return;
+    const onPrompt = (e: Event) => {
       e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
+      if (!isRunningStandalone()) {
+        setInstallPrompt(e as BeforeInstallPromptEvent);
+      }
     };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setInstallDismissed(true);
+      try {
+        localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
   }, []);
 
   // Load local bookshelf on mount
@@ -210,8 +244,23 @@ export const App: React.FC = () => {
     const choice = await installPrompt.userChoice;
     if (choice.outcome === 'accepted') {
       setInstallPrompt(null);
+      setInstallDismissed(true);
+      try {
+        localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
     }
   }, [installPrompt]);
+
+  const handleDismissInstall = useCallback(() => {
+    setInstallDismissed(true);
+    try {
+      localStorage.setItem(INSTALL_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   if (activeBook && activeData) {
     return (
@@ -234,12 +283,13 @@ export const App: React.FC = () => {
       theme={settings.theme}
       importing={importing}
       error={error}
-      canInstall={installPrompt !== null}
+      canInstall={installPrompt !== null && !installDismissed && !isRunningStandalone()}
       onImportFiles={handleImportFiles}
       onOpenBook={handleOpenBook}
       onDeleteBook={handleDeleteBook}
       onCycleTheme={handleCycleTheme}
       onTriggerInstall={handleTriggerInstall}
+      onDismissInstall={handleDismissInstall}
     />
   );
 };
